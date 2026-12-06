@@ -34,7 +34,7 @@ public class CatalogResource {
         if (book == null || isBlank(book.title()) || isBlank(book.author())) {
             LOG.warn("Cadastro de livro rejeitado: titulo e autor sao obrigatorios");
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("title e author sao obrigatorios").build();
+                    .entity("title e author sao obrigatorios").type(MediaType.TEXT_PLAIN).build();
         }
         Long id = idGenerator.getAndIncrement();
         Book newBook = new Book(id, book.title(), book.author(), false);

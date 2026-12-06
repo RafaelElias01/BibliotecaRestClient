@@ -35,12 +35,12 @@ public class UserResource {
         if (user == null || isBlank(user.name()) || isBlank(user.email()) || isBlank(user.password())) {
             LOG.warn("Cadastro de usuario rejeitado: name, email e password sao obrigatorios");
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("name, email e password sao obrigatorios").build();
+                    .entity("name, email e password sao obrigatorios").type(MediaType.TEXT_PLAIN).build();
         }
         for (User existing : users.values()) {
             if (existing.email().equalsIgnoreCase(user.email().trim())) {
                 LOG.warn("Cadastro de usuario rejeitado: e-mail ja cadastrado");
-                return Response.status(Response.Status.CONFLICT).entity("e-mail ja cadastrado").build();
+                return Response.status(Response.Status.CONFLICT).entity("e-mail ja cadastrado").type(MediaType.TEXT_PLAIN).build();
             }
         }
         Long id = idGenerator.getAndIncrement();
@@ -57,7 +57,7 @@ public class UserResource {
     public Response login(User credentials) {
         if (credentials == null || isBlank(credentials.email()) || isBlank(credentials.password())) {
             LOG.warn("Login rejeitado: email e password sao obrigatorios");
-            return Response.status(Response.Status.BAD_REQUEST).entity("email e password sao obrigatorios").build();
+            return Response.status(Response.Status.BAD_REQUEST).entity("email e password sao obrigatorios").type(MediaType.TEXT_PLAIN).build();
         }
         for (User user : users.values()) {
             if (user.email().equalsIgnoreCase(credentials.email().trim()) && user.password().equals(credentials.password())) {

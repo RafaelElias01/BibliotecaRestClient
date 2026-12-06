@@ -95,7 +95,7 @@ public class LoanResource {
                 || request.borrower() == null || request.borrower().isBlank()) {
             LOG.warn("Emprestimo rejeitado: bookId e borrower sao obrigatorios");
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("bookId e borrower sao obrigatorios").build();
+                    .entity("bookId e borrower sao obrigatorios").type(MediaType.TEXT_PLAIN).build();
         }
 
         Book book;
@@ -172,7 +172,7 @@ public class LoanResource {
 
     private Response unavailable() {
         return Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                .entity("catalog indisponivel, tente novamente mais tarde").build();
+                .entity("catalog indisponivel, tente novamente mais tarde").type(MediaType.TEXT_PLAIN).build();
     }
 
     // Traduz o erro HTTP devolvido pelo catalog: 404 e 409 seguem, o resto vira 503
@@ -180,7 +180,7 @@ public class LoanResource {
         int status = e.getResponse().getStatus();
         LOG.warnf("Catalog respondeu %d para o livro %d", status, bookId);
         if (status == 404) {
-            return Response.status(Response.Status.NOT_FOUND).entity("livro nao encontrado").build();
+            return Response.status(Response.Status.NOT_FOUND).entity("livro nao encontrado").type(MediaType.TEXT_PLAIN).build();
         }
         if (status == 409) {
             return Response.status(Response.Status.CONFLICT).build();
