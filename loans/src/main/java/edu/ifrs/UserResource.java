@@ -31,7 +31,7 @@ public class UserResource {
     @Path("/users")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response addUser(User user) {
+    public synchronized Response addUser(User user) {
         if (user == null || isBlank(user.name()) || isBlank(user.email()) || isBlank(user.password())) {
             LOG.warn("Cadastro de usuario rejeitado: name, email e password sao obrigatorios");
             return Response.status(Response.Status.BAD_REQUEST)
@@ -39,7 +39,7 @@ public class UserResource {
         }
         for (User existing : users.values()) {
             if (existing.email().equalsIgnoreCase(user.email())) {
-                LOG.warnf("Cadastro de usuario rejeitado: e-mail %s ja cadastrado", user.email());
+                LOG.warn("Cadastro de usuario rejeitado: e-mail ja cadastrado");
                 return Response.status(Response.Status.CONFLICT).entity("e-mail ja cadastrado").build();
             }
         }
@@ -47,9 +47,7 @@ public class UserResource {
         User newUser = new User(id, user.name(), user.email(), user.password());
         users.put(id, newUser);
         LOG.infof("Usuario cadastrado: id=%d", id);
-        // a senha nao volta na resposta
-        User response = new User(id, newUser.name(), newUser.email(), null);
-        return Response.status(Response.Status.CREATED).entity(response).build();
+        return Response.status(Response.Status.CREATED).entity(newUser).build();
     }
 
     @POST
@@ -62,7 +60,7 @@ public class UserResource {
             return Response.status(Response.Status.BAD_REQUEST).entity("email e password sao obrigatorios").build();
         }
         for (User user : users.values()) {
-            if (user.email().equals(credentials.email()) && user.password().equals(credentials.password())) {
+            if (user.email().equalsIgnoreCase(credentials.email()) && user.password().equals(credentials.password())) {
                 String token = Jwt.issuer(ISSUER)
                         .upn(user.email())
                         .groups("User")

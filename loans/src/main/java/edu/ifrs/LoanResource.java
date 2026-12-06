@@ -55,14 +55,14 @@ public class LoanResource {
     @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
     @Fallback(fallbackMethod = "recoverListBooks", applyOn = { ProcessingException.class, TimeoutException.class,
             CircuitBreakerOpenException.class })
-    public List<Book> listBooks() {
-        return bookCatalog.listBooks();
+    public Response listBooks() {
+        return Response.ok(bookCatalog.listBooks()).build();
     }
 
-    // Plano B: sem o catalog, devolve uma lista vazia
-    public List<Book> recoverListBooks() {
-        LOG.warn("Catalog indisponivel: devolvendo lista de livros vazia");
-        return new ArrayList<>();
+    // Plano B: sem o catalog, avisa que o servico esta indisponivel
+    public Response recoverListBooks() {
+        LOG.error("Catalog indisponivel: nao foi possivel listar os livros");
+        return unavailable();
     }
 
     @GET
@@ -80,7 +80,6 @@ public class LoanResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    @Retry(maxRetries = 2, delay = 500, retryOn = ProcessingException.class)
     @Timeout(3000)
     @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
     @Fallback(fallbackMethod = "recoverNewLoan", applyOn = { ProcessingException.class, TimeoutException.class,
@@ -97,20 +96,23 @@ public class LoanResource {
         try {
             book = bookCatalog.getBook(request.bookId());
         } catch (WebApplicationException e) {
-            LOG.warnf("Emprestimo negado: livro %d nao encontrado no catalog", request.bookId());
-            return Response.status(Response.Status.NOT_FOUND).entity("livro nao encontrado").build();
+            return catalogError(e, request.bookId());
         }
         if (book.loaned()) {
             LOG.warnf("Emprestimo negado: livro %d ja esta emprestado", request.bookId());
             return Response.status(Response.Status.CONFLICT).build();
         }
 
-        bookCatalog.markAsLoaned(request.bookId());
+        try {
+            bookCatalog.markAsLoaned(request.bookId());
+        } catch (WebApplicationException e) {
+            return catalogError(e, request.bookId());
+        }
 
         Long id = idGenerator.getAndIncrement();
         Loan loan = new Loan(id, request.bookId(), request.borrower(), false);
         loans.put(id, loan);
-        LOG.infof("Emprestimo criado: id=%d, livro=%d, tomador=%s", id, request.bookId(), request.borrower());
+        LOG.infof("Emprestimo criado: id=%d, livro=%d", id, request.bookId());
 
         return Response.status(Response.Status.CREATED).entity(loan).build();
     }
@@ -118,14 +120,12 @@ public class LoanResource {
     // Plano B: sem o catalog, avisa que o servico esta indisponivel
     public Response recoverNewLoan(LoanRequest request) {
         LOG.error("Catalog indisponivel: nao foi possivel criar o emprestimo");
-        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                .entity("catalog indisponivel, tente novamente mais tarde").build();
+        return unavailable();
     }
 
     @PUT
     @Path("/{id}/return")
     @Produces(MediaType.APPLICATION_JSON)
-    @Retry(maxRetries = 2, delay = 500, retryOn = ProcessingException.class)
     @Timeout(3000)
     @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
     @Fallback(fallbackMethod = "recoverReturnLoan", applyOn = { ProcessingException.class, TimeoutException.class,
@@ -141,7 +141,11 @@ public class LoanResource {
             return Response.status(Response.Status.CONFLICT).build();
         }
 
-        bookCatalog.markAsReturned(loan.bookId());
+        try {
+            bookCatalog.markAsReturned(loan.bookId());
+        } catch (WebApplicationException e) {
+            return catalogError(e, loan.bookId());
+        }
 
         Loan updated = new Loan(loan.id(), loan.bookId(), loan.borrower(), true);
         loans.put(id, updated);
@@ -153,7 +157,24 @@ public class LoanResource {
     // Plano B: sem o catalog, o livro nao pode ser liberado agora
     public Response recoverReturnLoan(Long id) {
         LOG.errorf("Catalog indisponivel: nao foi possivel devolver o emprestimo %d", id);
+        return unavailable();
+    }
+
+    private Response unavailable() {
         return Response.status(Response.Status.SERVICE_UNAVAILABLE)
                 .entity("catalog indisponivel, tente novamente mais tarde").build();
+    }
+
+    // Traduz o erro HTTP devolvido pelo catalog: 404 e 409 seguem, o resto vira 503
+    private Response catalogError(WebApplicationException e, Long bookId) {
+        int status = e.getResponse().getStatus();
+        LOG.warnf("Catalog respondeu %d para o livro %d", status, bookId);
+        if (status == 404) {
+            return Response.status(Response.Status.NOT_FOUND).entity("livro nao encontrado").build();
+        }
+        if (status == 409) {
+            return Response.status(Response.Status.CONFLICT).build();
+        }
+        return unavailable();
     }
 }

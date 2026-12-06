@@ -59,6 +59,20 @@ class LoanApiTest {
     }
 
     @Test
+    void listaDeLivrosComCatalogForaDoArDevolve503() {
+        String token = login("f@teste.com");
+        given().auth().oauth2(token).get("/loans/books").then().statusCode(503);
+    }
+
+    @Test
+    void loginIgnoraMaiusculasNoEmail() {
+        given().contentType(ContentType.JSON).body(USER.formatted("G@teste.com")).post("/users");
+        given().contentType(ContentType.JSON)
+                .body("{\"email\":\"g@teste.com\",\"password\":\"123\"}")
+                .post("/auth/login").then().statusCode(200);
+    }
+
+    @Test
     void catalogForaDoArDevolve503() {
         String token = login("e@teste.com");
         given().auth().oauth2(token).contentType(ContentType.JSON)

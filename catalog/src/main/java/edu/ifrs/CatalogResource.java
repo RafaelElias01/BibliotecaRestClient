@@ -39,7 +39,7 @@ public class CatalogResource {
         Long id = idGenerator.getAndIncrement();
         Book newBook = new Book(id, book.title(), book.author(), false);
         books.put(id, newBook);
-        LOG.infof("Livro cadastrado: id=%d, titulo=%s", id, newBook.title());
+        LOG.infof("Livro cadastrado: id=%d", id);
         return Response.status(Response.Status.CREATED).entity(newBook).build();
     }
 
