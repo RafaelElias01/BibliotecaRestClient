@@ -6,7 +6,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.eclipse.microprofile.faulttolerance.CircuitBreaker;
+import org.eclipse.microprofile.faulttolerance.Fallback;
+import org.eclipse.microprofile.faulttolerance.Retry;
+import org.eclipse.microprofile.faulttolerance.Timeout;
+import org.eclipse.microprofile.faulttolerance.exceptions.CircuitBreakerOpenException;
+import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.jboss.logging.Logger;
 
 import edu.ifrs.client.IBookCatalog;
 import edu.ifrs.model.Book;
@@ -21,13 +28,17 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 @Path("/loans")
 @RolesAllowed("User")
 public class LoanResource {
+
+    private static final Logger LOG = Logger.getLogger(LoanResource.class);
 
     @Inject
     @RestClient
@@ -39,8 +50,19 @@ public class LoanResource {
     @GET
     @Path("/books")
     @Produces(MediaType.APPLICATION_JSON)
+    @Retry(maxRetries = 2, delay = 500, retryOn = ProcessingException.class)
+    @Timeout(3000)
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
+    @Fallback(fallbackMethod = "recoverListBooks", applyOn = { ProcessingException.class, TimeoutException.class,
+            CircuitBreakerOpenException.class })
     public List<Book> listBooks() {
         return bookCatalog.listBooks();
+    }
+
+    // Plano B: sem o catalog, devolve uma lista vazia
+    public List<Book> recoverListBooks() {
+        LOG.warn("Catalog indisponivel: devolvendo lista de livros vazia");
+        return new ArrayList<>();
     }
 
     @GET
@@ -58,9 +80,28 @@ public class LoanResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
+    @Retry(maxRetries = 2, delay = 500, retryOn = ProcessingException.class)
+    @Timeout(3000)
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
+    @Fallback(fallbackMethod = "recoverNewLoan", applyOn = { ProcessingException.class, TimeoutException.class,
+            CircuitBreakerOpenException.class })
     public Response newLoan(LoanRequest request) {
-        Book book = bookCatalog.getBook(request.bookId());
+        if (request == null || request.bookId() == null
+                || request.borrower() == null || request.borrower().isBlank()) {
+            LOG.warn("Emprestimo rejeitado: bookId e borrower sao obrigatorios");
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("bookId e borrower sao obrigatorios").build();
+        }
+
+        Book book;
+        try {
+            book = bookCatalog.getBook(request.bookId());
+        } catch (WebApplicationException e) {
+            LOG.warnf("Emprestimo negado: livro %d nao encontrado no catalog", request.bookId());
+            return Response.status(Response.Status.NOT_FOUND).entity("livro nao encontrado").build();
+        }
         if (book.loaned()) {
+            LOG.warnf("Emprestimo negado: livro %d ja esta emprestado", request.bookId());
             return Response.status(Response.Status.CONFLICT).build();
         }
 
@@ -69,19 +110,34 @@ public class LoanResource {
         Long id = idGenerator.getAndIncrement();
         Loan loan = new Loan(id, request.bookId(), request.borrower(), false);
         loans.put(id, loan);
+        LOG.infof("Emprestimo criado: id=%d, livro=%d, tomador=%s", id, request.bookId(), request.borrower());
 
         return Response.status(Response.Status.CREATED).entity(loan).build();
+    }
+
+    // Plano B: sem o catalog, avisa que o servico esta indisponivel
+    public Response recoverNewLoan(LoanRequest request) {
+        LOG.error("Catalog indisponivel: nao foi possivel criar o emprestimo");
+        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                .entity("catalog indisponivel, tente novamente mais tarde").build();
     }
 
     @PUT
     @Path("/{id}/return")
     @Produces(MediaType.APPLICATION_JSON)
+    @Retry(maxRetries = 2, delay = 500, retryOn = ProcessingException.class)
+    @Timeout(3000)
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
+    @Fallback(fallbackMethod = "recoverReturnLoan", applyOn = { ProcessingException.class, TimeoutException.class,
+            CircuitBreakerOpenException.class })
     public Response returnLoan(@PathParam("id") Long id) {
         Loan loan = loans.get(id);
         if (loan == null) {
+            LOG.warnf("Devolucao negada: emprestimo %d nao existe", id);
             return Response.status(Response.Status.NOT_FOUND).build();
         }
         if (loan.returned()) {
+            LOG.warnf("Devolucao negada: emprestimo %d ja foi devolvido", id);
             return Response.status(Response.Status.CONFLICT).build();
         }
 
@@ -89,7 +145,15 @@ public class LoanResource {
 
         Loan updated = new Loan(loan.id(), loan.bookId(), loan.borrower(), true);
         loans.put(id, updated);
+        LOG.infof("Emprestimo %d devolvido", id);
 
         return Response.ok(updated).build();
+    }
+
+    // Plano B: sem o catalog, o livro nao pode ser liberado agora
+    public Response recoverReturnLoan(Long id) {
+        LOG.errorf("Catalog indisponivel: nao foi possivel devolver o emprestimo %d", id);
+        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                .entity("catalog indisponivel, tente novamente mais tarde").build();
     }
 }
