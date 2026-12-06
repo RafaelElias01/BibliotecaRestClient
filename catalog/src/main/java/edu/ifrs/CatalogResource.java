@@ -88,7 +88,7 @@ public class CatalogResource {
     @PUT
     @Path("/{id}/return")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response returnBook(@PathParam("id") Long id) {
+    public synchronized Response returnBook(@PathParam("id") Long id) {
         Book book = books.get(id);
         if (book == null) {
             LOG.warnf("Devolucao negada: livro %d nao existe", id);

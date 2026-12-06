@@ -85,7 +85,8 @@ public class LoanResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    @Timeout(3000)
+    // newLoan faz ate 3 chamadas ao catalog (getBook, markAsLoaned e, se preciso, desfazer a reserva)
+    @Timeout(10000)
     @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = { ProcessingException.class, TimeoutException.class })
     @Fallback(fallbackMethod = "recoverNewLoan", applyOn = { ProcessingException.class, TimeoutException.class,
             CircuitBreakerOpenException.class })
