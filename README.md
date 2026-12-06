@@ -29,7 +29,7 @@ Os endpoints de `/loans` exigem o token do login, enviado no cabeçalho `Authori
 
 - Os POST validam o corpo: campos obrigatórios faltando retornam 400; e-mail repetido retorna 409; livro inexistente retorna 404.
 - O cadastro de usuário não devolve a senha.
-- O loans chama o catalog com `@Retry`, `@Timeout`, `@CircuitBreaker` e `@Fallback` (SmallRye Fault Tolerance). Se o catalog estiver fora do ar, o loans responde 503 em `GET /loans/books`, `POST /loans` e `PUT /loans/{id}/return`. Limitação conhecida: se o catalog marcar o livro como emprestado e a resposta se perder (timeout), o empréstimo não é gravado no loans.
+- O loans chama o catalog com `@Retry`, `@Timeout`, `@CircuitBreaker` e `@Fallback` (SmallRye Fault Tolerance). Se o catalog estiver fora do ar, o loans responde 503 em `GET /loans/books`, `POST /loans` e `PUT /loans/{id}/return`. Se a comunicação falhar depois de o catalog reservar o livro, o loans tenta desfazer a reserva.
 - Os dois serviços registram logs (`Logger`) das operações e dos erros.
 
 ## Testes

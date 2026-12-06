@@ -112,6 +112,10 @@ public class LoanResource {
             bookCatalog.markAsLoaned(request.bookId());
         } catch (WebApplicationException e) {
             return catalogError(e, request.bookId());
+        } catch (ProcessingException e) {
+            // a resposta pode ter se perdido depois do catalog marcar o livro: desfaz a reserva
+            releaseBook(request.bookId());
+            throw e;
         }
 
         Long id = idGenerator.getAndIncrement();
@@ -181,5 +185,15 @@ public class LoanResource {
             return Response.status(Response.Status.CONFLICT).build();
         }
         return unavailable();
+    }
+
+    // Tentativa de desfazer a reserva; se o catalog continuar fora, apenas registra
+    private void releaseBook(Long bookId) {
+        try {
+            bookCatalog.markAsReturned(bookId);
+            LOG.warnf("Reserva do livro %d desfeita apos falha de comunicacao", bookId);
+        } catch (RuntimeException e) {
+            LOG.errorf("Nao foi possivel desfazer a reserva do livro %d", bookId);
+        }
     }
 }

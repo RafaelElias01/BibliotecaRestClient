@@ -69,7 +69,7 @@ public class CatalogResource {
     @PUT
     @Path("/{id}/loan")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response loanBook(@PathParam("id") Long id) {
+    public synchronized Response loanBook(@PathParam("id") Long id) {
         Book book = books.get(id);
         if (book == null) {
             LOG.warnf("Emprestimo negado: livro %d nao existe", id);
