@@ -24,3 +24,14 @@ loans:
 - PUT /loans/{id}/return: devolve um empréstimo
 
 Os endpoints de `/loans` exigem o token do login, enviado no cabeçalho `Authorization: Bearer <token>`.
+
+## Tratamento de erros e tolerância a falhas
+
+- Os POST validam o corpo: campos obrigatórios faltando retornam 400; e-mail repetido retorna 409; livro inexistente retorna 404.
+- O cadastro de usuário não devolve a senha.
+- O loans chama o catalog com `@Retry`, `@Timeout`, `@CircuitBreaker` e `@Fallback` (SmallRye Fault Tolerance). Se o catalog estiver fora do ar, o loans responde 503 em `GET /loans/books`, `POST /loans` e `PUT /loans/{id}/return`. Se a comunicação falhar depois de o catalog reservar o livro, o loans tenta desfazer a reserva (limitação: o catalog não guarda quem reservou, então esse desfazer não é à prova de pedidos simultâneos).
+- Os dois serviços registram logs (`Logger`) das operações e dos erros.
+
+## Testes
+
+Em cada pasta (`catalog` e `loans`): `./mvnw test`
