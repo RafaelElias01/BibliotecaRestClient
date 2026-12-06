@@ -52,11 +52,16 @@ public class LoanResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Retry(maxRetries = 2, delay = 500, retryOn = ProcessingException.class)
     @Timeout(3000)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = { ProcessingException.class, TimeoutException.class })
     @Fallback(fallbackMethod = "recoverListBooks", applyOn = { ProcessingException.class, TimeoutException.class,
             CircuitBreakerOpenException.class })
     public Response listBooks() {
-        return Response.ok(bookCatalog.listBooks()).build();
+        try {
+            return Response.ok(bookCatalog.listBooks()).build();
+        } catch (WebApplicationException e) {
+            LOG.warnf("Catalog respondeu %d ao listar os livros", e.getResponse().getStatus());
+            return unavailable();
+        }
     }
 
     // Plano B: sem o catalog, avisa que o servico esta indisponivel
@@ -81,7 +86,7 @@ public class LoanResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     @Timeout(3000)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = { ProcessingException.class, TimeoutException.class })
     @Fallback(fallbackMethod = "recoverNewLoan", applyOn = { ProcessingException.class, TimeoutException.class,
             CircuitBreakerOpenException.class })
     public Response newLoan(LoanRequest request) {
@@ -127,7 +132,7 @@ public class LoanResource {
     @Path("/{id}/return")
     @Produces(MediaType.APPLICATION_JSON)
     @Timeout(3000)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = ProcessingException.class)
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = { ProcessingException.class, TimeoutException.class })
     @Fallback(fallbackMethod = "recoverReturnLoan", applyOn = { ProcessingException.class, TimeoutException.class,
             CircuitBreakerOpenException.class })
     public Response returnLoan(@PathParam("id") Long id) {

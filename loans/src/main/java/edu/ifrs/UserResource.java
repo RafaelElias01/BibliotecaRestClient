@@ -38,13 +38,13 @@ public class UserResource {
                     .entity("name, email e password sao obrigatorios").build();
         }
         for (User existing : users.values()) {
-            if (existing.email().equalsIgnoreCase(user.email())) {
+            if (existing.email().equalsIgnoreCase(user.email().trim())) {
                 LOG.warn("Cadastro de usuario rejeitado: e-mail ja cadastrado");
                 return Response.status(Response.Status.CONFLICT).entity("e-mail ja cadastrado").build();
             }
         }
         Long id = idGenerator.getAndIncrement();
-        User newUser = new User(id, user.name(), user.email(), user.password());
+        User newUser = new User(id, user.name().trim(), user.email().trim(), user.password());
         users.put(id, newUser);
         LOG.infof("Usuario cadastrado: id=%d", id);
         return Response.status(Response.Status.CREATED).entity(newUser).build();
@@ -60,7 +60,7 @@ public class UserResource {
             return Response.status(Response.Status.BAD_REQUEST).entity("email e password sao obrigatorios").build();
         }
         for (User user : users.values()) {
-            if (user.email().equalsIgnoreCase(credentials.email()) && user.password().equals(credentials.password())) {
+            if (user.email().equalsIgnoreCase(credentials.email().trim()) && user.password().equals(credentials.password())) {
                 String token = Jwt.issuer(ISSUER)
                         .upn(user.email())
                         .groups("User")
