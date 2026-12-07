@@ -6,11 +6,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.eclipse.microprofile.faulttolerance.CircuitBreaker;
 import org.eclipse.microprofile.faulttolerance.Fallback;
-import org.eclipse.microprofile.faulttolerance.Retry;
 import org.eclipse.microprofile.faulttolerance.Timeout;
-import org.eclipse.microprofile.faulttolerance.exceptions.CircuitBreakerOpenException;
 import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
@@ -50,11 +47,8 @@ public class LoanResource {
     @GET
     @Path("/books")
     @Produces(MediaType.APPLICATION_JSON)
-    @Retry(maxRetries = 2, delay = 500, retryOn = ProcessingException.class)
     @Timeout(3000)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = { ProcessingException.class, TimeoutException.class })
-    @Fallback(fallbackMethod = "recoverListBooks", applyOn = { ProcessingException.class, TimeoutException.class,
-            CircuitBreakerOpenException.class })
+    @Fallback(fallbackMethod = "recoverListBooks", applyOn = { ProcessingException.class, TimeoutException.class })
     public Response listBooks() {
         try {
             return Response.ok(bookCatalog.listBooks()).build();
@@ -87,9 +81,7 @@ public class LoanResource {
     @Produces(MediaType.APPLICATION_JSON)
     // newLoan faz ate 3 chamadas ao catalog (getBook, markAsLoaned e, se preciso, desfazer a reserva)
     @Timeout(10000)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = { ProcessingException.class, TimeoutException.class })
-    @Fallback(fallbackMethod = "recoverNewLoan", applyOn = { ProcessingException.class, TimeoutException.class,
-            CircuitBreakerOpenException.class })
+    @Fallback(fallbackMethod = "recoverNewLoan", applyOn = { ProcessingException.class, TimeoutException.class })
     public Response newLoan(LoanRequest request) {
         if (request == null || request.bookId() == null
                 || request.borrower() == null || request.borrower().isBlank()) {
@@ -137,9 +129,7 @@ public class LoanResource {
     @Path("/{id}/return")
     @Produces(MediaType.APPLICATION_JSON)
     @Timeout(3000)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10000, failOn = { ProcessingException.class, TimeoutException.class })
-    @Fallback(fallbackMethod = "recoverReturnLoan", applyOn = { ProcessingException.class, TimeoutException.class,
-            CircuitBreakerOpenException.class })
+    @Fallback(fallbackMethod = "recoverReturnLoan", applyOn = { ProcessingException.class, TimeoutException.class })
     public Response returnLoan(@PathParam("id") Long id) {
         Loan loan = loans.get(id);
         if (loan == null) {
