@@ -47,7 +47,10 @@ public class CatalogResource {
     @Produces(MediaType.APPLICATION_JSON)
     public List<Book> listBooks(@QueryParam("title") String title, @QueryParam("category") String category) {
         List<BookEntity> savedBooks;
-        if (category != null) {
+        if (category != null && title != null) {
+            savedBooks = BookEntity.find("lower(title) like ?1 and lower(category) = ?2",
+                    "%" + title.toLowerCase() + "%", category.toLowerCase()).list();
+        } else if (category != null) {
             savedBooks = BookEntity.find("lower(category) = ?1", category.toLowerCase()).list();
         } else if (title == null) {
             savedBooks = BookEntity.listAll();
