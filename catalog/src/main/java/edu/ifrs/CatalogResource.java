@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.jboss.logging.Logger;
+
 import edu.ifrs.model.Book;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -20,6 +22,8 @@ import jakarta.ws.rs.core.Response;
 @Path("/books")
 public class CatalogResource {
 
+    private static final Logger LOG = Logger.getLogger(CatalogResource.class);
+
     private Map<Long, Book> books = new ConcurrentHashMap<>();
     private AtomicLong idGenerator = new AtomicLong(1);
 
@@ -34,6 +38,7 @@ public class CatalogResource {
         Long id = idGenerator.getAndIncrement();
         Book newBook = new Book(id, book.title(), book.author(), false);
         books.put(id, newBook);
+        LOG.infof("Livro cadastrado: %d", id);
         return Response.status(Response.Status.CREATED).entity(newBook).build();
     }
 
@@ -73,6 +78,7 @@ public class CatalogResource {
         }
         Book updated = new Book(book.id(), book.title(), book.author(), true);
         books.put(id, updated);
+        LOG.infof("Livro emprestado: %d", id);
         return Response.ok(updated).build();
     }
 
@@ -86,6 +92,7 @@ public class CatalogResource {
         }
         Book updated = new Book(book.id(), book.title(), book.author(), false);
         books.put(id, updated);
+        LOG.infof("Livro devolvido: %d", id);
         return Response.ok(updated).build();
     }
 

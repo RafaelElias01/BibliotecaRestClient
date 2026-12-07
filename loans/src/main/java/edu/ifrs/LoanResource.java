@@ -10,6 +10,7 @@ import org.eclipse.microprofile.faulttolerance.Fallback;
 import org.eclipse.microprofile.faulttolerance.Timeout;
 import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.jboss.logging.Logger;
 
 import edu.ifrs.client.IBookCatalog;
 import edu.ifrs.model.Book;
@@ -34,6 +35,8 @@ import jakarta.ws.rs.core.Response;
 @RolesAllowed("User")
 public class LoanResource {
 
+    private static final Logger LOG = Logger.getLogger(LoanResource.class);
+
     @Inject
     @RestClient
     IBookCatalog bookCatalog;
@@ -51,6 +54,7 @@ public class LoanResource {
     }
 
     public Response recoverListBooks() {
+        LOG.warn("Catalog indisponivel ao listar livros");
         return unavailable();
     }
 
@@ -101,11 +105,13 @@ public class LoanResource {
         Long id = idGenerator.getAndIncrement();
         Loan loan = new Loan(id, request.bookId(), request.borrower(), false);
         loans.put(id, loan);
+        LOG.infof("Emprestimo criado: %d", id);
 
         return Response.status(Response.Status.CREATED).entity(loan).build();
     }
 
     public Response recoverNewLoan(LoanRequest request) {
+        LOG.warn("Catalog indisponivel ao criar emprestimo");
         return unavailable();
     }
 
@@ -131,11 +137,13 @@ public class LoanResource {
 
         Loan updated = new Loan(loan.id(), loan.bookId(), loan.borrower(), true);
         loans.put(id, updated);
+        LOG.infof("Emprestimo devolvido: %d", id);
 
         return Response.ok(updated).build();
     }
 
     public Response recoverReturnLoan(Long id) {
+        LOG.warnf("Catalog indisponivel ao devolver emprestimo %d", id);
         return unavailable();
     }
 
@@ -146,6 +154,7 @@ public class LoanResource {
 
     private Response catalogError(WebApplicationException e, Long bookId) {
         int status = e.getResponse().getStatus();
+        LOG.warnf("Catalog retornou status %d para o livro %d", status, bookId);
         if (status == 404) {
             return Response.status(Response.Status.NOT_FOUND).entity("livro nao encontrado").type(MediaType.TEXT_PLAIN).build();
         }
@@ -159,7 +168,7 @@ public class LoanResource {
         try {
             bookCatalog.markAsReturned(bookId);
         } catch (RuntimeException e) {
-            // nao consegue desfazer a reserva
+            LOG.errorf("Nao foi possivel liberar o livro %d", bookId);
         }
     }
 }

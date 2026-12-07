@@ -4,6 +4,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.jboss.logging.Logger;
+
 import edu.ifrs.model.User;
 import io.smallrye.jwt.build.Jwt;
 import jakarta.annotation.security.PermitAll;
@@ -17,6 +19,8 @@ import jakarta.ws.rs.core.Response;
 @Path("/")
 @PermitAll
 public class UserResource {
+
+    private static final Logger LOG = Logger.getLogger(UserResource.class);
 
     private static final String ISSUER = "http://localhost:9081";
 
@@ -40,6 +44,7 @@ public class UserResource {
         Long id = idGenerator.getAndIncrement();
         User newUser = new User(id, user.name().trim(), user.email().trim(), user.password());
         users.put(id, newUser);
+        LOG.infof("Usuario cadastrado: %d", id);
         return Response.status(Response.Status.CREATED).entity(newUser).build();
     }
 
@@ -57,9 +62,11 @@ public class UserResource {
                         .upn(user.email())
                         .groups("User")
                         .sign();
+                LOG.infof("Login realizado: usuario %d", user.id());
                 return Response.ok(token).build();
             }
         }
+        LOG.warn("Login negado");
         return Response.status(Response.Status.UNAUTHORIZED).build();
     }
 
