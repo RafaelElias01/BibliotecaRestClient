@@ -27,8 +27,6 @@ Com os serviços ligados, estes são alguns endereços da API:
 - Status do catálogo: http://localhost:9080/q/health/ready
 - Status dos empréstimos: http://localhost:9081/q/health/ready
 
-`/loans/books` exige token, então use PowerShell ou Postman para acessá-lo. O sistema não tem uma página visual ou Swagger; para operações de cadastro, login, empréstimo e devolução (POST/PUT), use PowerShell ou Postman.
-
 ## Casos testados
 
 | Requisição / ação | Resultado |
