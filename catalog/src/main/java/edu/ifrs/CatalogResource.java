@@ -36,6 +36,7 @@ public class CatalogResource {
         BookEntity newBook = new BookEntity();
         newBook.title = book.title();
         newBook.author = book.author();
+        newBook.category = book.category();
         newBook.loaned = false;
         newBook.persist();
         LOG.infof("Livro cadastrado: %d", newBook.id);
@@ -44,9 +45,11 @@ public class CatalogResource {
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
-    public List<Book> listBooks(@QueryParam("title") String title) {
+    public List<Book> listBooks(@QueryParam("title") String title, @QueryParam("category") String category) {
         List<BookEntity> savedBooks;
-        if (title == null) {
+        if (category != null) {
+            savedBooks = BookEntity.find("lower(category) = ?1", category.toLowerCase()).list();
+        } else if (title == null) {
             savedBooks = BookEntity.listAll();
         } else {
             savedBooks = BookEntity.find("lower(title) like ?1", "%" + title.toLowerCase() + "%").list();
@@ -102,7 +105,7 @@ public class CatalogResource {
     }
 
     private Book toBook(BookEntity book) {
-        return new Book(book.id, book.title, book.author, book.loaned);
+        return new Book(book.id, book.title, book.author, book.category, book.loaned);
     }
 
     private boolean isBlank(String value) {

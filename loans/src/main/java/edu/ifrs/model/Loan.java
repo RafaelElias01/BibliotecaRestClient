@@ -1,4 +1,6 @@
 package edu.ifrs.model;
 
-public record Loan(Long id, Long bookId, String borrower, boolean returned) {
+import java.time.LocalDate;
+
+public record Loan(Long id, Long bookId, String borrower, LocalDate loanDate, LocalDate returnDate, boolean returned) {
 }

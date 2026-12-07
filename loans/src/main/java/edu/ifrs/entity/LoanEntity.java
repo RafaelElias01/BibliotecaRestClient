@@ -1,5 +1,7 @@
 package edu.ifrs.entity;
 
+import java.time.LocalDate;
+
 import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -14,6 +16,10 @@ public class LoanEntity extends PanacheEntity {
 
     @Column(nullable = false)
     public String borrower;
+
+    public LocalDate loanDate;
+
+    public LocalDate returnDate;
 
     @Column(name = "is_returned", nullable = false)
     public boolean returned;

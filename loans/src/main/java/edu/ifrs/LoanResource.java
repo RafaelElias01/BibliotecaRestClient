@@ -1,5 +1,6 @@
 package edu.ifrs;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -107,6 +108,7 @@ public class LoanResource {
         LoanEntity loan = new LoanEntity();
         loan.bookId = request.bookId();
         loan.borrower = request.borrower();
+        loan.loanDate = LocalDate.now();
         loan.returned = false;
         loan.persist();
         LOG.infof("Emprestimo criado: %d", loan.id);
@@ -140,6 +142,7 @@ public class LoanResource {
             return catalogError(e, loan.bookId);
         }
 
+        loan.returnDate = LocalDate.now();
         loan.returned = true;
         LOG.infof("Emprestimo devolvido: %d", loan.id);
 
@@ -177,6 +180,6 @@ public class LoanResource {
     }
 
     private Loan toLoan(LoanEntity loan) {
-        return new Loan(loan.id, loan.bookId, loan.borrower, loan.returned);
+        return new Loan(loan.id, loan.bookId, loan.borrower, loan.loanDate, loan.returnDate, loan.returned);
     }
 }

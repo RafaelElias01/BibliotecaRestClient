@@ -15,5 +15,7 @@ public class BookEntity extends PanacheEntity {
     @Column(nullable = false)
     public String author;
 
+    public String category;
+
     public boolean loaned;
 }
