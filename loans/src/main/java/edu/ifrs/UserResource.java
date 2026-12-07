@@ -1,14 +1,12 @@
 package edu.ifrs;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
-
 import org.jboss.logging.Logger;
 
+import edu.ifrs.entity.UserEntity;
 import edu.ifrs.model.User;
 import io.smallrye.jwt.build.Jwt;
 import jakarta.annotation.security.PermitAll;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -24,28 +22,29 @@ public class UserResource {
 
     private static final String ISSUER = "http://localhost:9081";
 
-    private Map<Long, User> users = new ConcurrentHashMap<>();
-    private AtomicLong idGenerator = new AtomicLong(1);
-
     @POST
     @Path("/users")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
     public synchronized Response addUser(User user) {
         if (user == null || isBlank(user.name()) || isBlank(user.email()) || isBlank(user.password())) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("name, email e password sao obrigatorios").type(MediaType.TEXT_PLAIN).build();
         }
-        for (User existing : users.values()) {
-            if (existing.email().equalsIgnoreCase(user.email().trim())) {
-                return Response.status(Response.Status.CONFLICT).entity("e-mail ja cadastrado").type(MediaType.TEXT_PLAIN).build();
-            }
+        String email = user.email().trim();
+        UserEntity existing = UserEntity.find("lower(email) = ?1", email.toLowerCase()).firstResult();
+        if (existing != null) {
+            return Response.status(Response.Status.CONFLICT).entity("e-mail ja cadastrado").type(MediaType.TEXT_PLAIN).build();
         }
-        Long id = idGenerator.getAndIncrement();
-        User newUser = new User(id, user.name().trim(), user.email().trim(), user.password());
-        users.put(id, newUser);
-        LOG.infof("Usuario cadastrado: %d", id);
-        return Response.status(Response.Status.CREATED).entity(newUser).build();
+
+        UserEntity newUser = new UserEntity();
+        newUser.name = user.name().trim();
+        newUser.email = email;
+        newUser.password = user.password();
+        newUser.persist();
+        LOG.infof("Usuario cadastrado: %d", newUser.id);
+        return Response.status(Response.Status.CREATED).entity(toUser(newUser)).build();
     }
 
     @POST
@@ -56,18 +55,22 @@ public class UserResource {
         if (credentials == null || isBlank(credentials.email()) || isBlank(credentials.password())) {
             return Response.status(Response.Status.BAD_REQUEST).entity("email e password sao obrigatorios").type(MediaType.TEXT_PLAIN).build();
         }
-        for (User user : users.values()) {
-            if (user.email().equalsIgnoreCase(credentials.email().trim()) && user.password().equals(credentials.password())) {
-                String token = Jwt.issuer(ISSUER)
-                        .upn(user.email())
-                        .groups("User")
-                        .sign();
-                LOG.infof("Login realizado: usuario %d", user.id());
-                return Response.ok(token).build();
-            }
+        String email = credentials.email().trim();
+        UserEntity user = UserEntity.find("lower(email) = ?1", email.toLowerCase()).firstResult();
+        if (user != null && user.password.equals(credentials.password())) {
+            String token = Jwt.issuer(ISSUER)
+                    .upn(user.email)
+                    .groups("User")
+                    .sign();
+            LOG.infof("Login realizado: usuario %d", user.id);
+            return Response.ok(token).build();
         }
         LOG.warn("Login negado");
         return Response.status(Response.Status.UNAUTHORIZED).build();
+    }
+
+    private User toUser(UserEntity user) {
+        return new User(user.id, user.name, user.email, user.password);
     }
 
     private boolean isBlank(String value) {

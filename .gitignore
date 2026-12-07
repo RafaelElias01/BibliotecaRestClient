@@ -1,5 +1,8 @@
 target/
 *.class
+*.mv.db
+*.trace.db
+*.lock.db
 .idea/
 *.iml
 .vscode/

@@ -52,6 +52,12 @@ class LoanApiTest {
     }
 
     @Test
+    void healthEmetricasEstaoDisponiveis() {
+        given().get("/q/health/ready").then().statusCode(200);
+        given().get("/q/metrics").then().statusCode(200);
+    }
+
+    @Test
     void emprestimoInvalidoDa400() {
         String token = login("d@teste.com");
         given().auth().oauth2(token).contentType(ContentType.JSON).body("{\"bookId\":1}")

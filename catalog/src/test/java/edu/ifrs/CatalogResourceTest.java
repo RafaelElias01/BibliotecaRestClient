@@ -36,6 +36,12 @@ class CatalogResourceTest {
     }
 
     @Test
+    void healthEmetricasEstaoDisponiveis() {
+        given().get("/q/health/ready").then().statusCode(200);
+        given().get("/q/metrics").then().statusCode(200);
+    }
+
+    @Test
     void emprestaEDevolveLivro() {
         int id = createBook("Memorias Postumas");
         given().put("/books/" + id + "/loan").then().statusCode(200).body("loaned", equalTo(true));

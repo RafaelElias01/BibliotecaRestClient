@@ -2,9 +2,6 @@ package edu.ifrs;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.microprofile.faulttolerance.Fallback;
 import org.eclipse.microprofile.faulttolerance.Timeout;
@@ -13,6 +10,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.logging.Logger;
 
 import edu.ifrs.client.IBookCatalog;
+import edu.ifrs.entity.LoanEntity;
 import edu.ifrs.model.Book;
 import edu.ifrs.model.Loan;
 import edu.ifrs.model.LoanRequest;
@@ -30,6 +28,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.transaction.Transactional;
 
 @Path("/loans")
 @RolesAllowed("User")
@@ -40,9 +39,6 @@ public class LoanResource {
     @Inject
     @RestClient
     IBookCatalog bookCatalog;
-
-    private Map<Long, Loan> loans = new ConcurrentHashMap<>();
-    private AtomicLong idGenerator = new AtomicLong(1);
 
     @GET
     @Path("/books")
@@ -61,11 +57,16 @@ public class LoanResource {
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     public List<Loan> listLoans(@QueryParam("borrower") String borrower) {
+        List<LoanEntity> savedLoans;
+        if (borrower == null) {
+            savedLoans = LoanEntity.listAll();
+        } else {
+            savedLoans = LoanEntity.find("lower(borrower) = ?1", borrower.toLowerCase()).list();
+        }
+
         List<Loan> result = new ArrayList<>();
-        for (Loan loan : loans.values()) {
-            if (borrower == null || loan.borrower().equalsIgnoreCase(borrower)) {
-                result.add(loan);
-            }
+        for (LoanEntity loan : savedLoans) {
+            result.add(toLoan(loan));
         }
         return result;
     }
@@ -76,6 +77,7 @@ public class LoanResource {
     // newLoan faz ate 3 chamadas ao catalog (getBook, markAsLoaned e, se preciso, desfazer a reserva)
     @Timeout(10000)
     @Fallback(fallbackMethod = "recoverNewLoan", applyOn = { ProcessingException.class, TimeoutException.class })
+    @Transactional
     public Response newLoan(LoanRequest request) {
         if (request == null || request.bookId() == null
                 || request.borrower() == null || request.borrower().isBlank()) {
@@ -102,12 +104,14 @@ public class LoanResource {
             throw e;
         }
 
-        Long id = idGenerator.getAndIncrement();
-        Loan loan = new Loan(id, request.bookId(), request.borrower(), false);
-        loans.put(id, loan);
-        LOG.infof("Emprestimo criado: %d", id);
+        LoanEntity loan = new LoanEntity();
+        loan.bookId = request.bookId();
+        loan.borrower = request.borrower();
+        loan.returned = false;
+        loan.persist();
+        LOG.infof("Emprestimo criado: %d", loan.id);
 
-        return Response.status(Response.Status.CREATED).entity(loan).build();
+        return Response.status(Response.Status.CREATED).entity(toLoan(loan)).build();
     }
 
     public Response recoverNewLoan(LoanRequest request) {
@@ -120,26 +124,26 @@ public class LoanResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Timeout(3000)
     @Fallback(fallbackMethod = "recoverReturnLoan", applyOn = { ProcessingException.class, TimeoutException.class })
+    @Transactional
     public Response returnLoan(@PathParam("id") Long id) {
-        Loan loan = loans.get(id);
+        LoanEntity loan = LoanEntity.findById(id);
         if (loan == null) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
-        if (loan.returned()) {
+        if (loan.returned) {
             return Response.status(Response.Status.CONFLICT).build();
         }
 
         try {
-            bookCatalog.markAsReturned(loan.bookId());
+            bookCatalog.markAsReturned(loan.bookId);
         } catch (WebApplicationException e) {
-            return catalogError(e, loan.bookId());
+            return catalogError(e, loan.bookId);
         }
 
-        Loan updated = new Loan(loan.id(), loan.bookId(), loan.borrower(), true);
-        loans.put(id, updated);
-        LOG.infof("Emprestimo devolvido: %d", id);
+        loan.returned = true;
+        LOG.infof("Emprestimo devolvido: %d", loan.id);
 
-        return Response.ok(updated).build();
+        return Response.ok(toLoan(loan)).build();
     }
 
     public Response recoverReturnLoan(Long id) {
@@ -170,5 +174,9 @@ public class LoanResource {
         } catch (RuntimeException e) {
             LOG.errorf("Nao foi possivel liberar o livro %d", bookId);
         }
+    }
+
+    private Loan toLoan(LoanEntity loan) {
+        return new Loan(loan.id, loan.bookId, loan.borrower, loan.returned);
     }
 }

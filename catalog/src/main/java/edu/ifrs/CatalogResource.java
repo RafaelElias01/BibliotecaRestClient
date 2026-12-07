@@ -1,13 +1,12 @@
 package edu.ifrs;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.jboss.logging.Logger;
 
 import edu.ifrs.model.Book;
+import edu.ifrs.entity.BookEntity;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -18,38 +17,44 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.transaction.Transactional;
 
 @Path("/books")
 public class CatalogResource {
 
     private static final Logger LOG = Logger.getLogger(CatalogResource.class);
 
-    private Map<Long, Book> books = new ConcurrentHashMap<>();
-    private AtomicLong idGenerator = new AtomicLong(1);
-
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
     public Response addBook(Book book) {
         if (book == null || isBlank(book.title()) || isBlank(book.author())) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("title e author sao obrigatorios").type(MediaType.TEXT_PLAIN).build();
         }
-        Long id = idGenerator.getAndIncrement();
-        Book newBook = new Book(id, book.title(), book.author(), false);
-        books.put(id, newBook);
-        LOG.infof("Livro cadastrado: %d", id);
-        return Response.status(Response.Status.CREATED).entity(newBook).build();
+        BookEntity newBook = new BookEntity();
+        newBook.title = book.title();
+        newBook.author = book.author();
+        newBook.loaned = false;
+        newBook.persist();
+        LOG.infof("Livro cadastrado: %d", newBook.id);
+        return Response.status(Response.Status.CREATED).entity(toBook(newBook)).build();
     }
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     public List<Book> listBooks(@QueryParam("title") String title) {
-        List<Book> result = new java.util.ArrayList<>();
-        for (Book book : books.values()) {
-            if (title == null || book.title().toLowerCase().contains(title.toLowerCase())) {
-                result.add(book);
-            }
+        List<BookEntity> savedBooks;
+        if (title == null) {
+            savedBooks = BookEntity.listAll();
+        } else {
+            savedBooks = BookEntity.find("lower(title) like ?1", "%" + title.toLowerCase() + "%").list();
+        }
+
+        List<Book> result = new ArrayList<>();
+        for (BookEntity book : savedBooks) {
+            result.add(toBook(book));
         }
         return result;
     }
@@ -58,42 +63,46 @@ public class CatalogResource {
     @Path("/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getBook(@PathParam("id") Long id) {
-        Book book = books.get(id);
+        BookEntity book = BookEntity.findById(id);
         if (book == null) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
-        return Response.ok(book).build();
+        return Response.ok(toBook(book)).build();
     }
 
     @PUT
     @Path("/{id}/loan")
     @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
     public synchronized Response loanBook(@PathParam("id") Long id) {
-        Book book = books.get(id);
+        BookEntity book = BookEntity.findById(id);
         if (book == null) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
-        if (book.loaned()) {
+        if (book.loaned) {
             return Response.status(Response.Status.CONFLICT).build();
         }
-        Book updated = new Book(book.id(), book.title(), book.author(), true);
-        books.put(id, updated);
+        book.loaned = true;
         LOG.infof("Livro emprestado: %d", id);
-        return Response.ok(updated).build();
+        return Response.ok(toBook(book)).build();
     }
 
     @PUT
     @Path("/{id}/return")
     @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
     public synchronized Response returnBook(@PathParam("id") Long id) {
-        Book book = books.get(id);
+        BookEntity book = BookEntity.findById(id);
         if (book == null) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
-        Book updated = new Book(book.id(), book.title(), book.author(), false);
-        books.put(id, updated);
+        book.loaned = false;
         LOG.infof("Livro devolvido: %d", id);
-        return Response.ok(updated).build();
+        return Response.ok(toBook(book)).build();
+    }
+
+    private Book toBook(BookEntity book) {
+        return new Book(book.id, book.title, book.author, book.loaned);
     }
 
     private boolean isBlank(String value) {

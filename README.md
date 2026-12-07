@@ -3,6 +3,7 @@ Sistema de biblioteca feito com dois micro serviços em Quarkus, que se comunica
 
 - **catalog** (porta 9080): cuida dos livros.
 - **loans** (porta 9081): cuida dos usuários, do login com JWT e dos empréstimos. Para emprestar e devolver, chama o catalog.
+- Cada serviço salva seus dados em um banco H2 separado. Os arquivos `catalog-db.mv.db` e `loans-db.mv.db` são criados nas pastas dos serviços.
 
 ## Endpoints
 
@@ -32,6 +33,7 @@ Os endpoints de `/loans` exigem o token do login, enviado no cabeçalho `Authori
 - O loans chama o catalog com `@Timeout` e `@Fallback` (SmallRye Fault Tolerance). Se o catalog estiver fora do ar, o loans responde 503 em `GET /loans/books`, `POST /loans` e `PUT /loans/{id}/return`. Se a comunicação falhar depois de o catalog reservar o livro, o loans tenta desfazer a reserva (limitação: o catalog não guarda quem reservou, então esse desfazer não é à prova de pedidos simultâneos).
 
 - Os serviços registram operações importantes e erros de comunicação, sem registrar senhas ou tokens.
+- Os dois serviços expõem health checks em `/q/health/ready` e métricas Prometheus em `/q/metrics`.
 
 ## Testes
 
